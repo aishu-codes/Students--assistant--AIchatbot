@@ -37,7 +37,15 @@ Desktop:
 
 
 Phone:
+
 <img width="780" height="1688" alt="mobile-d23755b6" src="https://github.com/user-attachments/assets/fb598d7c-9639-4e9a-95ed-ac443dab7fb7" />
+
+
+
+video:
+
+https://github.com/user-attachments/assets/487137e6-87cb-46f6-bc4a-bb0b6f1f5eaf
+
 
 
 
