@@ -1,0 +1,1947 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Campus Assistant</title>
+<meta name="description" content="A document-grounded student assistant demo. Answers come only from the supplied college documents." />
+<meta name="theme-color" content="#7c0a12" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b3b8b'/%3E%3Cellipse cx='32' cy='39' rx='6' ry='9' fill='%23fff'/%3E%3Ccircle cx='32' cy='26' r='4.6' fill='%23fff'/%3E%3C/svg%3E" />
+<style>
+
+:root {
+  --ink: #08060a;
+  --ink-2: #150c11;
+  --red: #e01b24;
+  --red-deep: #8f0b14;
+  --blue: #1b3b8b;
+  --white: #ffffff;
+  --muted: #cbb9bd;
+  --line: rgba(255, 255, 255, 0.13);
+  --radius: 26px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* the mascot keeps using these names */
+  --color-primary: #e01b24;
+  --color-secondary: #1b3b8b;
+  --color-on-dark: #ffffff;
+  --color-web: #ffffff;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: var(--font);
+  color: var(--white);
+  background: #3d0409;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* ---------- the comic backdrop behind the panel ---------- */
+.backdrop { position: fixed; inset: 0; overflow: hidden; }
+.backdrop::before {
+  content: "";
+  position: absolute; inset: -8%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='260' viewBox='0 0 360 260'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.5' stroke-width='3'%3E%3Crect x='8' y='8' width='150' height='110' rx='4'/%3E%3Crect x='172' y='8' width='180' height='70' rx='4'/%3E%3Crect x='172' y='92' width='86' height='160' rx='4'/%3E%3Crect x='8' y='132' width='150' height='120' rx='4'/%3E%3Crect x='272' y='92' width='80' height='160' rx='4'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='0.35'%3E%3Ccircle cx='60' cy='60' r='7'/%3E%3Ccircle cx='96' cy='60' r='4'/%3E%3Ccircle cx='240' cy='40' r='5'/%3E%3Ccircle cx='80' cy='190' r='6'/%3E%3Ccircle cx='300' cy='170' r='5'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 360px 260px;
+  opacity: 0.2;
+  filter: blur(0.4px);
+}
+.backdrop::after {
+  content: "";
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 85% at 50% 0%, #c8121d 0%, #8d0b13 42%, #43050b 100%);
+  mix-blend-mode: multiply;
+  opacity: 0.96;
+}
+
+/* ---------- the panel ---------- */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1180px, calc(100% - 24px));
+  height: calc(100dvh - 24px);
+  margin: 12px auto;
+  padding: 14px 18px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 110, 110, 0.5);
+  background:
+    radial-gradient(95% 62% at 50% 26%, #3d1019 0%, #170b11 46%, #060508 100%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 34px 90px -24px rgba(224, 27, 36, 0.55),
+    inset 0 0 120px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  perspective: 1000px;
+}
+
+/* a woven web lying back in perspective, fading out where it recedes */
+.webwrap {
+  position: absolute;
+  left: 50%; top: 2%;
+  width: 126%; height: 92%;
+  transform: translateX(-50%) perspective(900px) rotateX(12deg);
+  transform-origin: 50% 40%;
+  pointer-events: none;
+  opacity: 0.42;
+  -webkit-mask-image: radial-gradient(58% 58% at 50% 46%, #000 18%, rgba(0,0,0,0.55) 52%, transparent 82%);
+  mask-image: radial-gradient(58% 58% at 50% 46%, #000 18%, rgba(0,0,0,0.55) 52%, transparent 82%);
+}
+.webmesh { display: block; width: 100%; height: 100%; color: #ffb8b8; }
+.webmesh .spokes, .webmesh .rings { fill: none; stroke: currentColor; stroke-width: 1.1; }
+.webmesh .spokes { stroke-opacity: 0.34; }
+.webmesh .rings { stroke-opacity: 0.26; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 0;
+}
+.mark { display: grid; place-items: center; width: 30px; height: 30px; color: #fff; }
+.mark svg { width: 26px; height: 26px; }
+.who { display: flex; flex-direction: column; line-height: 1.2; margin-right: auto; }
+.who b { font-size: 12.5px; font-weight: 650; letter-spacing: 0.01em; }
+.who i { font-size: 10.5px; font-style: normal; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06);
+  font-size: 10.5px; color: var(--muted); white-space: nowrap;
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
+.icon-button {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06); color: #fff; cursor: pointer;
+}
+.icon-button:hover { background: rgba(255, 255, 255, 0.14); }
+.icon-button svg { width: 16px; height: 16px; display: block; }
+
+/* ---------- hero ---------- */
+.hero {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 0 8px;
+  text-align: center;
+  transform-style: preserve-3d;
+}
+.hero-mascot {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  align-self: center;
+  height: clamp(210px, 46vh, 424px);
+  width: auto;
+  aspect-ratio: 120 / 190;
+  margin: -92px auto 0;
+  transform: translateZ(-20px);
+  opacity: 0.98;
+}
+.hero-mascot::after {
+  content: "";
+  position: absolute; left: 50%; top: 34%;
+  width: 220%; height: 92%;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(232, 32, 42, 0.55), rgba(224, 27, 36, 0.16) 55%, transparent 74%);
+  z-index: -1;
+  pointer-events: none;
+}
+.headline {
+  position: relative;
+  z-index: 2;
+  margin: -18px 0 0;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.045em;
+  line-height: 0.82;
+  font-size: clamp(36px, 6.6vw, 88px);
+}
+.headline span { display: block; }
+.headline .solid { color: #fff; text-shadow: 0 14px 50px rgba(0, 0, 0, 0.85); }
+.headline .outline {
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(255, 255, 255, 0.9);
+  text-shadow: 0 18px 60px rgba(224, 27, 36, 0.35);
+}
+.sub {
+  position: relative; z-index: 2;
+  margin: 14px auto 0;
+  max-width: 42ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.doc-chips {
+  position: relative; z-index: 2;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  margin: 12px 0 0; padding: 0; list-style: none;
+}
+.doc-chips li {
+  padding: 3px 9px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #e9d9dc;
+}
+
+.captions { display: none; }
+
+/* once the conversation starts the hero steps back */
+.stage.conversing .hero-mascot { height: clamp(120px, 22vh, 210px); margin-top: -46px; }
+.stage.conversing .headline { font-size: clamp(26px, 4vw, 52px); margin-top: -10px; }
+.stage.conversing .sub { display: none; }
+.stage.conversing .captions { display: none; }
+.stage.conversing .doc-chips { margin-top: 10px; }
+
+/* the hero also steps back while the key panel is open */
+.stage:has(#settings:not([hidden])) .hero-mascot { height: clamp(104px, 17vh, 170px); margin-top: -40px; }
+.stage:has(#settings:not([hidden])) .headline { font-size: clamp(23px, 3.4vw, 44px); margin-top: -8px; }
+.stage:has(#settings:not([hidden])) .sub { display: none; }
+.stage:has(#settings:not([hidden])) .captions { display: none; }
+
+/* ---------- settings ---------- */
+.settings {
+  position: relative; z-index: 3;
+  margin: 6px 0 8px; padding: 12px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(6px);
+}
+.settings[hidden] { display: none; }
+.settings label { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 5px; }
+.settings-note { margin: 0 0 9px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.settings-note a { color: #ff8d94; }
+.settings-row { display: flex; gap: 7px; flex-wrap: wrap; }
+.settings input {
+  flex: 1 1 160px; min-width: 0; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35); color: #fff; font-family: inherit; font-size: 13px;
+}
+.settings input:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(224, 27, 36, 0.25); }
+.settings button {
+  padding: 9px 14px; border: 0; border-radius: 10px;
+  background: var(--red); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.settings button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.settings-status { margin: 9px 0 0; font-size: 11px; color: var(--muted); }
+
+/* ---------- chat ---------- */
+.chat {
+  position: relative; z-index: 2;
+  flex: 0 1 auto;
+  max-height: 34vh;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 4px 2px 2px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+/* bottom-aligned while short, properly scrollable once it grows */
+.chat > :first-child { margin-top: auto; }
+.row { display: flex; }
+.row.user { justify-content: flex-end; }
+.bubble {
+  max-width: 88%;
+  padding: 10px 13px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.row.assistant .bubble {
+  background: rgba(23, 32, 66, 0.92);
+  border: 1px solid rgba(120, 150, 255, 0.28);
+  color: #eaf0ff;
+  border-radius: 4px 14px 14px 14px;
+  box-shadow: 0 14px 30px -20px rgba(27, 59, 139, 0.9);
+}
+.row.user .bubble {
+  background: linear-gradient(160deg, #e01b24, #a30f18);
+  color: #fff;
+  border-radius: 14px 14px 4px 14px;
+  box-shadow: 0 14px 26px -16px rgba(224, 27, 36, 0.9);
+}
+.row.assistant .bubble.not-found { font-style: italic; color: #cfd6ea; }
+
+.meta { margin-top: 8px; font-size: 10.5px; color: rgba(234, 240, 255, 0.6); }
+.notice {
+  margin-top: 8px; padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(224, 27, 36, 0.16);
+  border: 1px solid rgba(224, 27, 36, 0.4);
+  color: #ffd9dc;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.sources { margin-top: 9px; }
+.sources summary {
+  cursor: pointer; list-style: none;
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: #ff8d94;
+}
+.sources summary::-webkit-details-marker { display: none; }
+.sources summary::before { content: "\25B8  "; }
+.sources[open] summary::before { content: "\25BE  "; }
+.source {
+  margin-top: 7px; padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.source-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: rgba(234, 240, 255, 0.65); }
+.source-title { font-size: 11.5px; font-weight: 700; color: #fff; }
+.source-text {
+  margin: 5px 0 0; max-height: 130px; overflow-y: auto;
+  font-size: 11.5px; line-height: 1.5; color: rgba(234, 240, 255, 0.85); white-space: pre-wrap;
+}
+
+/* ---------- suggestions + composer ---------- */
+.suggestions {
+  position: relative; z-index: 2;
+  display: flex; gap: 7px;
+  margin: 8px 0 0; padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 92%, transparent 100%);
+}
+.suggestions::-webkit-scrollbar { display: none; }
+.suggestions button {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #f1e6e8;
+  font-family: inherit; font-size: 11.5px; white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.suggestions button:hover { border-color: var(--red); background: rgba(224, 27, 36, 0.18); color: #fff; }
+
+.composer {
+  position: relative; z-index: 2;
+  display: flex; align-items: flex-end; gap: 8px;
+  margin-top: 8px;
+}
+.composer textarea {
+  flex: 1; min-height: 44px; max-height: 110px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff; font-family: inherit; font-size: 14px; line-height: 1.4;
+  resize: none; outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.composer textarea::placeholder { color: rgba(255, 255, 255, 0.4); }
+.composer textarea:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(224, 27, 36, 0.22); }
+.composer button {
+  height: 44px; padding: 0 20px;
+  border: 0; border-radius: 14px;
+  background: linear-gradient(160deg, #ff2a33, #b3121b);
+  color: #fff; font-family: inherit; font-size: 14px; font-weight: 800;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 12px 26px -12px rgba(224, 27, 36, 0.95);
+}
+.composer button:hover { filter: brightness(1.08); }
+.composer button:disabled { opacity: 0.55; cursor: default; }
+
+.hint { position: relative; z-index: 2; margin: 7px 2px 0; font-size: 10.5px; color: rgba(255, 255, 255, 0.38); text-align: center; }
+.footer { display: none; }
+
+/* ---------- wider screens: captions like the reference ---------- */
+@media (min-width: 760px) {
+  .stage { padding: 18px 26px 16px; }
+  .hero { padding: 6px 0 14px; }
+  .sub { margin-top: 14px; font-size: 13.5px; }
+  .captions {
+    display: flex; justify-content: space-between; gap: 24px;
+    position: absolute; left: 4px; right: 4px; bottom: 0; z-index: 2;
+    text-align: left;
+  }
+  .caption { max-width: 34ch; }
+  .caption.right { text-align: right; }
+  .caption b {
+    display: inline-block;
+    font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: #fff;
+    margin-bottom: 4px;
+  }
+  .caption b::before {
+    content: ""; display: inline-block;
+    width: 6px; height: 6px; margin-right: 7px; border-radius: 50%;
+    background: #fff; vertical-align: 1px;
+  }
+  .caption p { margin: 0; font-size: 11px; line-height: 1.5; color: rgba(255, 255, 255, 0.55); }
+  .chat { max-height: 36vh; }
+  .suggestions { flex-wrap: wrap; overflow: visible; }
+}
+
+@media (max-width: 640px) {
+  .stage { width: calc(100% - 16px); height: calc(100dvh - 16px); margin: 8px auto; padding: 12px 12px 10px; border-radius: 20px; }
+  .headline { font-size: clamp(30px, 9.6vw, 44px); margin-top: -12px; }
+  .headline .outline { -webkit-text-stroke-width: 1.5px; }
+  .sub { font-size: 11.5px; max-width: 33ch; margin-top: 10px; }
+  .hero-mascot { height: clamp(196px, 40vh, 330px); margin-top: -40px; }
+  .webwrap { height: 88%; opacity: 0.42; }
+  .who i { display: none; }
+  .status { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat { scroll-behavior: auto; }
+}
+
+/* ---------------- mascot ---------------- */
+/* An original character drawn with SVG paths. No image files, no third-party art.
+   It hangs from the top-right corner of the panel on its own thread. */
+.mascot {
+  position: absolute;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  transform-origin: 50% 0;
+  animation: mascot-drop 900ms cubic-bezier(0.22, 0.9, 0.3, 1.15) both;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mascot-inner {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 0;
+}
+
+.mascot.is-poked .mascot-inner { animation: mascot-poke 700ms ease-out; }
+
+.mascot-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* the pivot is the point where the hands grip the thread */
+.mascot-body {
+  transform-box: view-box;
+  transform-origin: 60px 68px;
+  animation: mascot-sway 4.6s ease-in-out infinite;
+}
+
+.mascot.is-thinking .mascot-body { animation: mascot-swing 1.1s ease-in-out infinite; }
+
+.mascot-bob {
+  transform-box: view-box;
+  transform-origin: 60px 68px;
+  animation: mascot-bob 3.4s ease-in-out infinite;
+}
+
+.thread {
+  stroke: var(--color-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.35;
+}
+
+.limb-outline { fill: none; stroke: #14192b; stroke-width: 12; stroke-linecap: round; }
+.limb { fill: none; stroke: var(--color-primary); stroke-width: 7.5; stroke-linecap: round; }
+
+.torso { fill: var(--color-primary); stroke: #14192b; stroke-width: 3.2; }
+.shorts { fill: var(--color-secondary); stroke: #14192b; stroke-width: 3.2; }
+.chest-mark { color: #ffffff; }
+.hand { fill: var(--color-primary); stroke: #14192b; stroke-width: 2.6; }
+.boot { fill: var(--color-secondary); stroke: #14192b; stroke-width: 2.8; }
+
+.head { fill: var(--color-primary); stroke: #14192b; stroke-width: 3.2; }
+.head-web path {
+  fill: none;
+  stroke: #6b1111;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.eyes {
+  transform-box: view-box;
+  transform-origin: 60px 88px;
+  animation: mascot-blink 6.5s ease-in-out infinite;
+}
+
+.eye { fill: #ffffff; stroke: #14192b; stroke-width: 2.8; }
+
+.arm-right {
+  transform-box: view-box;
+  transform-origin: 74px 120px;
+  animation: mascot-wave 8s ease-in-out infinite;
+}
+
+/* ---------------- mascot animation ---------------- */
+@keyframes mascot-drop {
+  0% { transform: translateY(-90px); opacity: 0; }
+  70% { opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes mascot-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+@keyframes mascot-swing {
+  0%, 100% { transform: rotate(-11deg); }
+  50% { transform: rotate(11deg); }
+}
+
+@keyframes mascot-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+@keyframes mascot-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  93%, 95% { transform: scaleY(0.06); }
+}
+
+@keyframes mascot-wave {
+  0%, 62%, 100% { transform: rotate(0deg); }
+  68% { transform: rotate(-18deg); }
+  74% { transform: rotate(8deg); }
+  80% { transform: rotate(-14deg); }
+  86% { transform: rotate(0deg); }
+}
+
+@keyframes mascot-poke {
+  0% { transform: rotate(0) scale(1); }
+  22% { transform: rotate(-7deg) scale(1.07); }
+  45% { transform: rotate(5deg) scale(0.97); }
+  68% { transform: rotate(-3deg) scale(1.03); }
+  100% { transform: rotate(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot { animation: none; }
+  .mascot-body, .mascot-bob, .eyes, .arm-right, .mascot.is-poked .mascot-inner,
+  .mascot.is-thinking .mascot-body { animation: none; }
+}
+
+
+
+/* ---------------- modes ---------------- */
+.stage[data-mode="ask"] .panel { display: none; }
+.stage:not([data-mode="ask"]) .chat,
+.stage:not([data-mode="ask"]) .suggestions,
+.stage:not([data-mode="ask"]) .composer,
+.stage:not([data-mode="ask"]) .hint { display: none; }
+
+.modes {
+  position: relative; z-index: 2;
+  display: flex; gap: 4px;
+  margin: 8px 0 0; padding: 3px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+}
+.modes button {
+  flex: 1 1 0; min-width: 0;
+  padding: 8px 3px;
+  border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font-family: inherit; font-size: 10.5px; font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.modes button:hover { color: #fff; }
+.modes button.on {
+  background: linear-gradient(160deg, #ff2a33, #b3121b);
+  color: #fff;
+  box-shadow: 0 10px 20px -14px rgba(224, 27, 36, 0.95);
+}
+
+.panel {
+  position: relative; z-index: 2;
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  margin-top: 10px;
+}
+.phead { flex: 0 0 auto; padding: 0 2px 9px; }
+.pbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 2px 4px; }
+
+/* document picker + action */
+.pbar { display: flex; align-items: center; gap: 7px; }
+.psel {
+  flex: 1 1 auto; min-width: 0;
+  appearance: none; -webkit-appearance: none;
+  padding: 10px 30px 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23cbb9bd' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 10px 6px;
+  color: #fff;
+  font-family: inherit; font-size: 12.5px;
+}
+.psel:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(224, 27, 36, 0.22); }
+.pick {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e9d9dc;
+  font-family: inherit; font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase;
+  cursor: pointer;
+}
+.pick.on { background: rgba(224, 27, 36, 0.24); border-color: rgba(255, 90, 90, 0.7); color: #fff; }
+.pact {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border: 0; border-radius: 10px;
+  background: linear-gradient(160deg, #ff2a33, #b3121b);
+  color: #fff;
+  font-family: inherit; font-size: 11.5px; font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 22px -14px rgba(224, 27, 36, 0.95);
+}
+.pact:disabled { opacity: 0.55; cursor: default; }
+
+/* summaries */
+.sumlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.sumlist li {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(23, 32, 66, 0.85);
+  border: 1px solid rgba(120, 150, 255, 0.22);
+  font-size: 12.5px; line-height: 1.5; color: #eaf0ff;
+}
+.sumlist b {
+  display: block; margin-bottom: 4px;
+  font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #ff8d94;
+}
+.note-line { margin: 9px 0 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
+
+/* quiz */
+.quiz { display: flex; flex-direction: column; gap: 9px; }
+.qcard {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(23, 32, 66, 0.85);
+  border: 1px solid rgba(120, 150, 255, 0.22);
+}
+.qtext { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; font-weight: 650; color: #fff; }
+.opts { display: flex; flex-direction: column; gap: 6px; }
+.opt {
+  display: flex; gap: 8px; align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e9d9dc;
+  font-family: inherit; font-size: 12px; line-height: 1.4; text-align: left;
+  cursor: pointer;
+}
+.opt i { flex: 0 0 auto; font-style: normal; font-weight: 800; color: #ff8d94; }
+.opt.ok { background: rgba(46, 160, 90, 0.26); border-color: rgba(96, 224, 146, 0.75); color: #eaffef; }
+.opt.ok i { color: #9cf2bc; }
+.opt.bad { background: rgba(224, 27, 36, 0.24); border-color: rgba(255, 90, 90, 0.8); color: #ffe9ea; }
+.quiz-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ghostbtn {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-family: inherit; font-size: 11px; font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase;
+  cursor: pointer;
+}
+.score { font-size: 11.5px; color: var(--muted); }
+
+/* deadlines */
+.dl-form { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.dl-form input {
+  flex: 1 1 140px; min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: inherit; font-size: 12.5px;
+}
+.dl-form input:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(224, 27, 36, 0.22); }
+.dl-form input[type="date"] { flex: 0 1 148px; color-scheme: dark; }
+.dl-form button {
+  padding: 9px 14px;
+  border: 0; border-radius: 10px;
+  background: var(--red); color: #fff;
+  font-family: inherit; font-size: 12px; font-weight: 800;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  cursor: pointer;
+}
+.dl-error { margin: 0 0 8px; font-size: 11px; color: #ff9aa2; }
+.dl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.dl-row {
+  display: flex; align-items: center; gap: 9px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(23, 32, 66, 0.8);
+  border: 1px solid rgba(120, 150, 255, 0.2);
+}
+.dl-main { flex: 1 1 auto; min-width: 0; }
+.dl-title { display: block; font-size: 12.5px; font-weight: 650; color: #fff; }
+.dl-date { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.dl-sample {
+  margin-left: 6px; padding: 1px 5px; border-radius: 5px;
+  font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #ffb3b8; background: rgba(224, 27, 36, 0.18);
+  vertical-align: 1px;
+}
+.dl-days {
+  flex: 0 0 auto; white-space: nowrap;
+  padding: 4px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em;
+  background: rgba(224, 27, 36, 0.18);
+  border: 1px solid rgba(255, 90, 90, 0.45);
+  color: #ffd9dc;
+}
+.dl-row.soon .dl-days { background: rgba(255, 176, 32, 0.2); border-color: rgba(255, 190, 90, 0.6); color: #ffe6b8; }
+.dl-row.past { opacity: 0.55; }
+.dl-row.past .dl-days { background: rgba(255, 255, 255, 0.07); border-color: var(--line); color: var(--muted); }
+.dl-del {
+  flex: 0 0 auto; width: 27px; height: 27px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent; color: var(--muted);
+  font-size: 15px; line-height: 1;
+  cursor: pointer;
+}
+.dl-del:hover { color: #fff; border-color: rgba(255, 90, 90, 0.65); }
+
+@media (max-width: 640px) {
+  .modes button { font-size: 9.5px; letter-spacing: 0.03em; padding: 8px 2px; }
+  .pact { padding: 10px 11px; font-size: 10.5px; }
+}
+
+/* a mode panel needs the room, so the hero stops growing and gets smaller */
+.stage:not([data-mode="ask"]) .hero { flex: 0 0 auto; padding-bottom: 0; }
+.stage:not([data-mode="ask"]) .hero-mascot { height: clamp(92px, 15vh, 148px); margin-top: -34px; }
+.stage:not([data-mode="ask"]) .headline { font-size: clamp(21px, 3vw, 40px); margin-top: -8px; }
+.stage:not([data-mode="ask"]) .sub,
+.stage:not([data-mode="ask"]) .doc-chips,
+.stage:not([data-mode="ask"]) .captions { display: none; }
+
+/* wide screens: two columns so a quiz fits without endless scrolling */
+@media (min-width: 760px) {
+  .psel { flex: 0 1 340px; }
+  .dl-form input[type="text"] { flex: 0 1 340px; }
+  .quiz { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+  .quiz-foot, .quiz .note-line { grid-column: 1 / -1; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; }
+  .sumlist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+  .dl-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+}
+
+/* phones: the deadline form stacks so the name field gets the full width */
+@media (max-width: 640px) {
+  .dl-form input[type="text"] { flex: 1 1 100%; }
+  .dl-form input[type="date"] { flex: 1 1 auto; }
+}
+
+/* once the conversation starts the chat takes the free space, not the hero */
+.stage.conversing .hero { flex: 0 0 auto; }
+.stage.conversing[data-mode="ask"] .chat { flex: 1 1 auto; max-height: none; }
+
+</style>
+</head>
+<body>
+
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <svg class="sprite" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <symbol id="spider-glyph" viewBox="0 0 64 64">
+        <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M28 27C22 21 18 17 11 15" /><path d="M36 27C42 21 46 17 53 15" />
+          <path d="M26 33C19 32 13 30 7 26" /><path d="M38 33C45 32 51 30 57 26" />
+          <path d="M26 39C19 41 13 44 7 49" /><path d="M38 39C45 41 51 44 57 49" />
+          <path d="M29 46C24 51 20 55 15 60" /><path d="M35 46C40 51 44 55 49 60" />
+        </g>
+        <ellipse cx="32" cy="39" rx="6.5" ry="9.5" fill="currentColor" />
+        <circle cx="32" cy="25" r="5" fill="currentColor" />
+      </symbol>
+      <symbol id="gear" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 6.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4Z"/>
+        <path fill="currentColor" d="m19.4 13.5.1-.9-.1-.9 1.5-1.1-1.3-2.3-1.8.6a5.9 5.9 0 0 0-1.5-.9l-.3-1.9h-2.6l-.3 1.9c-.5.2-1 .5-1.5.9l-1.8-.6-1.3 2.3 1.5 1.1-.1.9.1.9-1.5 1.1 1.3 2.3 1.8-.6c.5.4 1 .7 1.5.9l.3 1.9h2.6l.3-1.9c.5-.2 1-.5 1.5-.9l1.8.6 1.3-2.3-1.5-1.1Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <main class="stage" id="stage" data-mode="ask">
+      <div class="webwrap" aria-hidden="true">
+        <svg class="webmesh" viewBox="0 0 900 760" preserveAspectRatio="xMidYMid meet">
+          <g class="web">
+            <g class="spokes"><line x1="450.0" y1="370.0" x2="450.0" y2="-530.0" /><line x1="450.0" y1="370.0" x2="900.0" y2="-409.4" /><line x1="450.0" y1="370.0" x2="1229.4" y2="-80.0" /><line x1="450.0" y1="370.0" x2="1350.0" y2="370.0" /><line x1="450.0" y1="370.0" x2="1229.4" y2="820.0" /><line x1="450.0" y1="370.0" x2="900.0" y2="1149.4" /><line x1="450.0" y1="370.0" x2="450.0" y2="1270.0" /><line x1="450.0" y1="370.0" x2="0.0" y2="1149.4" /><line x1="450.0" y1="370.0" x2="-329.4" y2="820.0" /><line x1="450.0" y1="370.0" x2="-450.0" y2="370.0" /><line x1="450.0" y1="370.0" x2="-329.4" y2="-80.0" /><line x1="450.0" y1="370.0" x2="-0.0" y2="-409.4" /></g>
+            <g class="rings"><path d="M450.0 312.0 L479.0 319.8 L500.2 341.0 L508.0 370.0 L500.2 399.0 L479.0 420.2 L450.0 428.0 L421.0 420.2 L399.8 399.0 L392.0 370.0 L399.8 341.0 L421.0 319.8" /><path d="M450.0 252.0 L509.0 267.8 L552.2 311.0 L568.0 370.0 L552.2 429.0 L509.0 472.2 L450.0 488.0 L391.0 472.2 L347.8 429.0 L332.0 370.0 L347.8 311.0 L391.0 267.8" /><path d="M450.0 180.0 L545.0 205.5 L614.5 275.0 L640.0 370.0 L614.5 465.0 L545.0 534.5 L450.0 560.0 L355.0 534.5 L285.5 465.0 L260.0 370.0 L285.5 275.0 L355.0 205.5" /><path d="M450.0 98.0 L586.0 134.4 L685.6 234.0 L722.0 370.0 L685.6 506.0 L586.0 605.6 L450.0 642.0 L314.0 605.6 L214.4 506.0 L178.0 370.0 L214.4 234.0 L314.0 134.4" /><path d="M450.0 4.0 L633.0 53.0 L767.0 187.0 L816.0 370.0 L767.0 553.0 L633.0 687.0 L450.0 736.0 L267.0 687.0 L133.0 553.0 L84.0 370.0 L133.0 187.0 L267.0 53.0" /><path d="M450.0 -102.0 L686.0 -38.8 L858.8 134.0 L922.0 370.0 L858.8 606.0 L686.0 778.8 L450.0 842.0 L214.0 778.8 L41.2 606.0 L-22.0 370.0 L41.2 134.0 L214.0 -38.8" /><path d="M450.0 -230.0 L750.0 -149.6 L969.6 70.0 L1050.0 370.0 L969.6 670.0 L750.0 889.6 L450.0 970.0 L150.0 889.6 L-69.6 670.0 L-150.0 370.0 L-69.6 70.0 L150.0 -149.6" /><path d="M450.0 -372.0 L821.0 -272.6 L1092.6 -1.0 L1192.0 370.0 L1092.6 741.0 L821.0 1012.6 L450.0 1112.0 L79.0 1012.6 L-192.6 741.0 L-292.0 370.0 L-192.6 -1.0 L79.0 -272.6" /></g>
+          </g>
+        </svg>
+      </div>
+
+
+    <header class="topbar">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#spider-glyph" /></svg></span>
+      <span class="who"><b id="owner-name"></b><i id="owner-role"></i></span>
+      <span class="status"><i class="dot"></i><span id="status-text">Loading</span></span>
+      <button class="icon-button" id="settings-toggle" type="button" aria-label="Gemini API key settings" title="Gemini API key">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#gear" /></svg>
+      </button>
+    </header>
+
+    <section class="hero">
+      <div class="hero-mascot">
+      <!-- Mascot: original SVG drawn here, no image files. -->
+      <div class="mascot" id="mascot" aria-hidden="true">
+        <div class="mascot-inner">
+          <svg class="mascot-svg" viewBox="0 0 120 190">
+            <line class="thread" x1="60" y1="-4" x2="60" y2="62" />
+            <g class="mascot-body">
+              <g class="mascot-bob">
+                <path class="limb-outline" d="M52 150C49 163 47 172 44 179" />
+                <path class="limb" d="M52 150C49 163 47 172 44 179" />
+                <path class="limb-outline" d="M68 150C71 163 73 172 76 179" />
+                <path class="limb" d="M68 150C71 163 73 172 76 179" />
+                <circle class="boot" cx="43" cy="180" r="5.5" />
+                <circle class="boot" cx="77" cy="180" r="5.5" />
+
+                <g class="arm arm-left">
+                  <path class="limb-outline" d="M54 62C41 70 33 88 36 104C38 114 43 120 49 122" />
+                  <path class="limb" d="M54 62C41 70 33 88 36 104C38 114 43 120 49 122" />
+                </g>
+                <g class="arm arm-right">
+                  <path class="limb-outline" d="M66 62C79 70 87 88 84 104C82 114 77 120 71 122" />
+                  <path class="limb" d="M66 62C79 70 87 88 84 104C82 114 77 120 71 122" />
+                </g>
+
+                <rect class="torso" x="43" y="112" width="34" height="46" rx="13" />
+                <path class="shorts" d="M43 142h34v5a13 13 0 0 1-13 13H56a13 13 0 0 1-13-13z" />
+                <use class="chest-mark" href="#spider-glyph" x="53" y="115" width="15" height="15" />
+
+                <circle class="hand" cx="54" cy="62" r="6.5" />
+                <circle class="hand" cx="66" cy="62" r="6.5" />
+
+                <ellipse class="head" cx="60" cy="92" rx="30" ry="27" />
+                <g class="head-web">
+                  <path d="M60 65v11" />
+                  <path d="M44 69l9 8" />
+                  <path d="M76 69l-9 8" />
+                  <path d="M34 81l11 5" />
+                  <path d="M86 81l-11 5" />
+                  <path d="M31 96l11 2" />
+                  <path d="M89 96l-11 2" />
+                  <path d="M36 76q24-10 48 0" />
+                  <path d="M31 88q29-11 58 0" />
+                  <path d="M34 105q26-9 52 0" />
+                </g>
+
+                <g class="eyes">
+                  <path class="eye" d="M40 93C41 80 52 75 59 81C56 95 48 104 41 101Z" />
+                  <path class="eye" d="M80 93C79 80 68 75 61 81C64 95 72 104 79 101Z" />
+                </g>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+      </div>
+      <h1 class="headline">
+        <span class="solid" id="headline-1">CAMPUS</span>
+        <span class="outline" id="headline-2">ASSISTANT</span>
+      </h1>
+      <p class="sub" id="tagline"></p>
+      <ul class="doc-chips" id="doc-chips" aria-label="Documents the assistant can read"></ul>
+      <div class="captions">
+        <div class="caption"><b>Grounded</b><p>Every answer is built from the prospectus, courses, fees and admissions documents. Nothing else.</p></div>
+        <div class="caption right"><b>Honest</b><p>When the documents do not cover the question, it says so instead of guessing.</p></div>
+      </div>
+    </section>
+
+    <section class="settings" id="settings" hidden>
+      <label for="key-input">Gemini API key</label>
+      <p class="settings-note">
+        Stored only in this browser, never sent anywhere except Google. Get a free key at
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+        Without a key the demo still works: it shows the passage it found.
+      </p>
+      <div class="settings-row">
+        <input id="key-input" type="password" placeholder="paste your key" autocomplete="off" spellcheck="false" />
+        <button id="key-save" type="button">Save</button>
+        <button id="key-remove" type="button" class="ghost">Remove</button>
+      </div>
+      <p class="settings-status" id="key-status"></p>
+    </section>
+
+    <section class="chat" id="chat" aria-live="polite">
+      <div class="row assistant">
+        <div class="bubble">Ask me about courses, fees, admissions or the hostel. I answer only from the four documents above.</div>
+      </div>
+    </section>
+
+    <section class="suggestions" id="suggestions" aria-label="Suggested questions"></section>
+
+    <section class="panel" id="panel" aria-live="polite"></section>
+
+    <section class="modes" id="modes" aria-label="Choose a mode">
+      <button type="button" data-mode="ask" class="on">Ask</button>
+      <button type="button" data-mode="summarise">Summarise</button>
+      <button type="button" data-mode="quiz">Quiz</button>
+      <button type="button" data-mode="deadlines">Deadlines</button>
+    </section>
+    <form class="composer" id="composer">
+      <textarea id="question" rows="1" maxlength="500" placeholder="Ask about fees, courses..." aria-label="Your question"></textarea>
+      <button type="submit" id="send">Ask</button>
+    </form>
+    <p class="hint">Press Enter to send</p>
+  </main>
+
+<script>
+
+
+/* ============================================================
+   Campus Assistant - single file demo
+   1. CONFIG      the words and the few numbers you might change
+   2. DOCUMENTS   the four sample college documents
+   3. RETRIEVAL   chunk, TF-IDF vectors, cosine similarity
+   4. GEMINI      one fetch call when a key is saved
+   5. UI          chat, sources, mascot
+   ============================================================ */
+
+const CONFIG = {
+  owner_name: "Aishwarya S",
+  owner_role: "AI build demo",
+  product_name: "Campus Assistant",
+  headline_top: "CAMPUS",
+  headline_bottom: "ASSISTANT",
+  tagline: "Ask anything about the college. Every answer comes from the documents listed below, and it says so plainly when the answer is not in them.",
+  footer_note: "Grounded answers only. Built by Aishwarya S.",
+  model: "gemini-3.5-flash-lite",
+  top_k: 4,
+  min_score: 0.12,
+  min_coverage: 0.55,
+  chunk_size: 450,
+  storage_key: "campus-assistant.gemini-key",
+  suggested_questions: [
+    "What is the fee for B.Tech AI and Data Science for 2027-28?",
+    "When do admissions open and what is the last date to apply?",
+    "Which documents do I need to bring on reporting day?",
+    "Is hostel accommodation available for first-year students?",
+    "What were the placement figures for the 2025-26 season?"
+  ]
+};
+
+const NOT_FOUND = "I couldn't find that in the documents I have. I only answer from the four documents above, so try asking about fees, courses, admissions or the hostel.";
+
+const SYSTEM_PROMPT = [
+  "You are a friendly student assistant for a college.",
+  "You answer questions using ONLY the numbered context passages in the user's message.",
+  "Rules:",
+  "1. Use only facts that appear in the passages. Never use outside knowledge.",
+  '2. If the passages do not contain the answer, reply with exactly this sentence and nothing else: "I could not find that in the documents I have."',
+  "3. If the passages answer only part of the question, answer that part and say clearly which part is not covered.",
+  "4. Be short: two to four sentences, plain English. No headings, no bullet lists, no markdown.",
+  "5. Copy fees, dates, phone numbers and percentages exactly as they appear in the passages.",
+  "6. Never guess. If two passages disagree, say that they disagree and give both figures."
+].join("\n");
+
+/* ---------------- 2. the documents ---------------- */
+
+const DOCUMENTS = {
+ "Prospectus": "ABOUT THE COLLEGE\n\nKalaivani Institute of Technology (KIT) is an autonomous engineering college in Coimbatore, Tamil Nadu. It was established in 2001 and is approved by AICTE, New Delhi. The campus is spread over 42 acres on the Coimbatore to Avinashi road, about 14 km from Coimbatore city centre.\n\nNote: this is a sample document written for a chatbot demo. The college, its staff and its figures are fictional.\n\nVISION AND MISSION\n\nThe vision of the institute is to train engineers who can build useful technology for their own communities. The mission has three parts: teach the fundamentals properly, give every student at least one real project with an outside organisation, and keep the cost of a degree within reach of first-generation learners.\n\nCAMPUS AND FACILITIES\n\nThe campus has 68 classrooms, 24 laboratories, a central library with 41,000 volumes and 190 journals, and a 500-seat auditorium. Every department has a project lab open until 8:00 PM on working days.\n\nThe library is open from 8:00 AM to 9:00 PM on Monday to Saturday and from 10:00 AM to 4:00 PM on Sunday during examination weeks. Students can borrow up to four books at a time for 14 days.\n\nHigh-speed Wi-Fi is available across the academic block, the library and the hostels. The campus has a 24-hour medical room with a nurse on duty and a tie-up with a hospital 3 km away.\n\nSPORTS AND STUDENT LIFE\n\nThe campus has a 400 m athletics track, a cricket ground, two basketball courts, four badminton courts and a gymnasium. Physical education is a credited course in the first two years.\n\nThere are 22 student clubs. The active technical clubs are the Robotics Club, the Coding Club, the AI and Data Science Club, and the Electronics Club. The cultural clubs include Music, Dance, Drama and Photography. The institute also runs NSS and NCC units.\n\nThe annual technical festival is called YUKTHI and is held in February. The cultural festival is called KALAI and is held in March.\n\nHOSTEL\n\nThere are separate hostels for men and women on campus. The men's hostel has 300 rooms and the women's hostel has 180 rooms. Rooms are shared by two or three students. Every room has a cot, a study table, a cupboard and a fan.\n\nThe hostel fee includes three meals a day from the mess, laundry twice a week and Wi-Fi. Both vegetarian and non-vegetarian food is served. The warden stays on campus and the hostel gate closes at 8:30 PM for first-year students and 9:30 PM for senior students.\n\nFirst-year students are encouraged to stay in the hostel but it is not compulsory. Day scholars can use the college bus service.\n\nPLACEMENTS\n\nThe placement cell works with about 90 recruiters every year. In the 2025-26 placement season the institute recorded 214 offers for 480 eligible students. The highest package was 18 lakh rupees per year and the average package was 4.6 lakh rupees per year.\n\nRecruiters in the 2025-26 season included Nexora Systems, Bluewave Analytics, Tessellate Labs, Kaveri Software, Ananth Technologies and Sundar Motors.\n\nStudents become eligible for campus placements from the seventh semester. The placement cell runs mock interviews and a six-week aptitude programme in the fifth semester.\n\nCONTACT\n\nThe admissions office is open from 9:00 AM to 5:00 PM on Monday to Friday and 9:00 AM to 1:00 PM on Saturday. The admissions email address is admissions@kit-demo.edu.in and the phone number is 0422 000 0000. The postal address is Kalaivani Institute of Technology, Avinashi Road, Coimbatore 641 000, Tamil Nadu.\n",
+ "Courses": "PROGRAMMES OFFERED\n\nKalaivani Institute of Technology offers four-year B.Tech programmes, two-year M.Tech programmes and a two-year MBA. All programmes are full time and run on campus.\n\nB.TECH PROGRAMMES AND SEATS\n\nComputer Science and Engineering (CSE): 180 seats.\nArtificial Intelligence and Data Science (AI and DS): 120 seats.\nInformation Technology (IT): 60 seats.\nElectronics and Communication Engineering (ECE): 120 seats.\nElectrical and Electronics Engineering (EEE): 60 seats.\nMechanical Engineering: 60 seats.\nCivil Engineering: 60 seats.\n\nEach B.Tech programme is eight semesters long and follows the autonomous curriculum of the institute. The medium of instruction is English.\n\nM.TECH PROGRAMMES AND SEATS\n\nM.Tech Computer Science and Engineering: 18 seats.\nM.Tech Artificial Intelligence: 18 seats.\nM.Tech Structural Engineering: 18 seats.\n\nMBA\n\nMaster of Business Administration: 60 seats, with specialisations in Marketing, Finance and Human Resources.\n\nELIGIBILITY\n\nFor B.Tech, a candidate must have passed Class 12 with Physics, Chemistry and Mathematics and scored at least 45 percent in aggregate. Candidates from reserved categories need 40 percent.\n\nFor M.Tech, a candidate needs a B.E. or B.Tech degree in a relevant branch with at least 50 percent marks. A valid GATE score is preferred but not compulsory.\n\nFor MBA, a candidate needs any bachelor degree with at least 50 percent marks and a valid TANCET or MAT score.\n\nWHAT YOU STUDY IN CSE\n\nThe CSE curriculum covers programming in C and Python, data structures, algorithms, operating systems, computer networks, database systems, software engineering, compiler design, and a choice of electives in cloud computing, cyber security and distributed systems. Students complete a capstone project in the eighth semester.\n\nWHAT YOU STUDY IN AI AND DS\n\nThe AI and DS curriculum covers programming for data science, statistics, linear algebra, machine learning, deep learning, natural language processing, computer vision, big data systems and MLOps. Students build three guided projects in the first two years and a two-semester capstone project in the final year.\n\nFACULTY\n\nThe institute has 148 full-time faculty members, of whom 46 hold a doctorate. The student to faculty ratio is 18 to 1.\n\nLABORATORIES\n\nThe AI and DS department runs a GPU laboratory with 12 workstations, each with one NVIDIA RTX class GPU, used for deep learning coursework and student projects. The CSE department has four general computing laboratories with 240 systems in total.\n\nACADEMIC CALENDAR\n\nThe odd semester runs from July to November and the even semester from December to April. End semester examinations are held in November and April. The summer term for arrears is held in May and June.\n",
+ "Fees": "FEE STRUCTURE FOR THE 2027-28 ACADEMIC YEAR\n\nAll amounts below are in Indian rupees and are per year unless stated otherwise. Fees are payable in two instalments, one at the start of each semester.\n\nB.TECH TUITION FEES\n\nComputer Science and Engineering: 85,000 per year.\nArtificial Intelligence and Data Science: 90,000 per year.\nInformation Technology: 80,000 per year.\nElectronics and Communication Engineering: 75,000 per year.\nElectrical and Electronics Engineering: 70,000 per year.\nMechanical Engineering: 70,000 per year.\nCivil Engineering: 65,000 per year.\n\nPOSTGRADUATE TUITION FEES\n\nM.Tech programmes: 60,000 per year.\nMBA: 95,000 per year.\n\nOTHER FEES\n\nOne-time admission fee at joining: 10,000, payable once and not refundable.\nExamination fee: 2,500 per semester, paid before the end semester examination.\nLibrary and laboratory fee: 6,000 per year, included in the tuition figures above.\nCollege bus service: 18,000 per year for routes inside Coimbatore city, payable separately.\nHostel fee: 72,000 per year, which includes accommodation, three meals a day, laundry and Wi-Fi.\nHostel caution deposit: 5,000, refundable when the student leaves the hostel.\n\nSCHOLARSHIPS AND CONCESSIONS\n\nMerit scholarship: the top three students in each branch, based on the previous year's results, get a 25 percent waiver on tuition fees for the next year.\nFirst graduate concession: students who are the first in their family to attend college get a 15 percent waiver on tuition fees. A first graduate certificate from the revenue department is required.\nGovernment schemes: students can apply for the Tamil Nadu government scholarship schemes and for central schemes. The college office helps students fill the forms but the sanction is decided by the government.\n\nThe institute does not offer a separate sports scholarship. Sports achievements are recognised with certificates and a cash prize at the annual day function.\n\nREFUND POLICY\n\nIf a student withdraws before the first day of classes, the tuition fee is refunded in full except the one-time admission fee.\nIf a student withdraws within the first 15 days of classes, 80 percent of the first instalment is refunded.\nNo tuition fee is refunded after 15 days from the start of classes.\n\nHOW TO PAY\n\nFees can be paid by net banking, UPI or demand draft drawn in favour of Kalaivani Institute of Technology. The online payment link is shared with students by the accounts office at the start of every semester. Cash payments are accepted only at the accounts counter and only up to 20,000 rupees.\n\nA late payment fine of 500 rupees is charged if fees are not paid within 10 days of the due date.\n",
+ "Admissions": "ADMISSION PROCESS FOR THE 2027-28 ACADEMIC YEAR\n\nSTEP 1: CHECK ELIGIBILITY\n\nFor B.Tech, the candidate must have passed Class 12 with Physics, Chemistry and Mathematics and at least 45 percent aggregate marks, or 40 percent for reserved categories.\n\nSTEP 2: APPLY\n\nApplications open on 1 March 2027. The last date to submit the online application is 30 June 2027. Applications are submitted through the college website. The application fee is 500 rupees and is not refundable.\n\nSTEP 3: ENTRANCE AND COUNSELLING\n\nB.Tech admission is through the Tamil Nadu Engineering Admissions (TNEA) counselling conducted by the state government. The institute's TNEA code is 1234. Candidates who are allotted a seat at the institute in TNEA counselling must report to the college within the date given in their allotment order.\n\nA limited number of seats in each branch are filled directly by the institute under the management quota. These seats are filled on the basis of Class 12 marks followed by an interview at the campus.\n\nM.Tech admission is based on GATE or TANCET scores followed by an interview. MBA admission is based on TANCET or MAT scores followed by group discussion and interview.\n\nSTEP 4: REPORT TO CAMPUS\n\nSelected candidates must report to the admissions office with original documents and pay the first instalment of fees. The reporting window for the 2027-28 batch is 12 July 2027 to 20 July 2027.\n\nDOCUMENTS REQUIRED AT REPORTING\n\nClass 10 mark sheet and certificate.\nClass 12 mark sheet and certificate.\nTransfer certificate from the last institution studied.\nCommunity certificate, if applying under a reserved category.\nFirst graduate certificate, if claiming the first graduate concession.\nAadhaar card copy.\nSix passport size photographs.\nTNEA allotment order, for candidates admitted through counselling.\nMigration certificate, for candidates from outside Tamil Nadu.\n\nAll originals are verified and returned on the same day. Two sets of self-attested photocopies must be submitted.\n\nIMPORTANT DATES FOR 2027-28\n\nOnline application opens: 1 March 2027.\nLast date for online application: 30 June 2027.\nTNEA counselling: June to July 2027.\nManagement quota interviews: 5 July 2027 to 10 July 2027.\nReporting and document verification: 12 July 2027 to 20 July 2027.\nClasses begin: 22 July 2027.\n\nLATERAL ENTRY\n\nDiploma holders can join the second year of a B.Tech programme through lateral entry. Lateral entry admission is through the TNEA lateral entry counselling. The number of lateral entry seats in each branch is 10 percent of the sanctioned intake.\n\nHOSTEL APPLICATION\n\nHostel seats are allotted on the reporting day on a first come basis. Students who want a hostel seat should mention it in the application form and pay the hostel fee along with the first tuition instalment.\n\nCONTACT FOR ADMISSIONS\n\nEmail: admissions@kit-demo.edu.in\nPhone: 0422 000 0000, between 9:00 AM and 5:00 PM on working days.\nOffice: Administrative Block, ground floor, Kalaivani Institute of Technology, Avinashi Road, Coimbatore 641 000.\n\nFREQUENTLY ASKED QUESTIONS\n\nCan I apply before my Class 12 results are published? Yes. You can submit the application with your hall ticket number and upload the mark sheet within 10 days of the results being published.\n\nIs there an entrance exam conducted by the college? No. The institute does not conduct its own entrance exam for B.Tech. Admission is through TNEA counselling or the management quota interview.\n\nCan I change my branch after admission? A branch change is allowed only after the second semester, only if seats are vacant in the requested branch, and only for students with no arrears.\n"
+};
+
+/* ---------------- 3. retrieval ---------------- */
+
+const STOPWORDS = new Set(("a an and are as at be been but by can do does for from had has have how i if in into is it its me my no not of on or our please so that the their them there these they this to was we were what when where which who why will with would you your").split(" "));
+
+function tokenize(text) {
+  const words = (text.toLowerCase().match(/[a-z0-9]+/g) || [])
+    .filter((w) => w.length > 1 && !STOPWORDS.has(w));
+  const norm = words.map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+  const pairs = [];
+  for (let i = 0; i < norm.length - 1; i++) pairs.push(norm[i] + " " + norm[i + 1]);
+  return norm.concat(pairs);
+}
+
+/* The first line of a chunk is usually a heading that names the topic, so it is counted twice. */
+function embedText(text) {
+  const lines = text.split("\n");
+  return lines.length > 1 ? lines[0] + "\n" + text : text;
+}
+
+function splitLongLine(line, size) {
+  const sentences = line.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const out = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if (current && current.length + sentence.length + 1 > size) { out.push(current); current = sentence; }
+    else current = current ? current + " " + sentence : sentence;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+function chunkText(text, size, overlap) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const chunks = [];
+  let current = [];
+  for (const line of lines) {
+    if (line.length > size) {
+      for (const piece of splitLongLine(line, size)) {
+        if (current.length) { chunks.push(current.join("\n")); current = current.slice(-overlap); }
+        current.push(piece);
+        chunks.push(current.join("\n"));
+        current = current.slice(-overlap);
+      }
+      continue;
+    }
+    const used = current.reduce((n, x) => n + x.length + 1, 0);
+    if (current.length && used + line.length > size) {
+      chunks.push(current.join("\n"));
+      current = current.slice(-overlap);
+    }
+    current.push(line);
+  }
+  if (current.length) chunks.push(current.join("\n"));
+  return chunks.filter((c) => c.trim().length > 40);
+}
+
+function buildIndex(documents) {
+  const chunks = [];
+  for (const title of Object.keys(documents)) {
+    for (const piece of chunkText(documents[title], CONFIG.chunk_size, 1)) {
+      chunks.push({ id: chunks.length, title: title, source: title.toLowerCase() + ".txt", text: piece });
+    }
+  }
+
+  const tokenLists = chunks.map((c) => tokenize(embedText(c.text)));
+  chunks.forEach((c, i) => { c.words = new Set(tokenLists[i].filter((t) => t.indexOf(" ") === -1)); });
+
+  const dfCount = new Map();
+  for (const tokens of tokenLists) {
+    for (const t of new Set(tokens)) dfCount.set(t, (dfCount.get(t) || 0) + 1);
+  }
+  const words = Array.from(dfCount.keys()).sort();
+  const vocab = new Map(words.map((w, i) => [w, i]));
+
+  const rows = tokenLists.map((tokens) => {
+    const row = new Float64Array(words.length);
+    for (const t of tokens) row[vocab.get(t)] += 1;
+    for (let i = 0; i < row.length; i++) row[i] = Math.log1p(row[i]);
+    return row;
+  });
+
+  const idf = new Float64Array(words.length);
+  for (let j = 0; j < words.length; j++) {
+    let df = 0;
+    for (const row of rows) if (row[j] > 0) df++;
+    idf[j] = Math.log((1 + chunks.length) / (1 + df)) + 1;
+  }
+
+  const matrix = rows.map((row) => {
+    const v = new Float64Array(row.length);
+    let norm = 0;
+    for (let j = 0; j < row.length; j++) { v[j] = row[j] * idf[j]; norm += v[j] * v[j]; }
+    norm = Math.sqrt(norm) || 1;
+    for (let j = 0; j < v.length; j++) v[j] /= norm;
+    return v;
+  });
+
+  return { chunks: chunks, vocab: vocab, idf: idf, matrix: matrix, width: words.length };
+}
+
+function vectorise(index, text) {
+  const v = new Float64Array(index.width);
+  for (const t of tokenize(text)) {
+    const j = index.vocab.get(t);
+    if (j !== undefined) v[j] += 1;
+  }
+  let norm = 0;
+  for (let j = 0; j < v.length; j++) { v[j] = Math.log1p(v[j]) * index.idf[j]; norm += v[j] * v[j]; }
+  norm = Math.sqrt(norm);
+  if (norm) for (let j = 0; j < v.length; j++) v[j] /= norm;
+  return v;
+}
+
+function mostlySame(a, b) {
+  const setA = new Set(a.split("\n").map((l) => l.trim().toLowerCase()).filter(Boolean));
+  const setB = new Set(b.split("\n").map((l) => l.trim().toLowerCase()).filter(Boolean));
+  if (!setA.size || !setB.size) return false;
+  let shared = 0;
+  for (const line of setA) if (setB.has(line)) shared++;
+  return shared / Math.min(setA.size, setB.size) >= 0.6;
+}
+
+function search(index, question) {
+  const q = vectorise(index, question);
+  const terms = Array.from(new Set(tokenize(question).filter((t) => t.indexOf(" ") === -1)));
+  const scored = index.matrix.map((row, i) => {
+    let score = 0;
+    for (let j = 0; j < q.length; j++) if (q[j]) score += row[j] * q[j];
+    return { i: i, score: score };
+  }).sort((a, b) => b.score - a.score);
+
+  const picked = [];
+  for (const item of scored) {
+    if (item.score <= 0) break;
+    const chunk = index.chunks[item.i];
+    if (picked.some((h) => mostlySame(chunk.text, h.text))) continue;
+    let seen = 0;
+    for (const t of terms) if (chunk.words.has(t)) seen++;
+    picked.push({ title: chunk.title, source: chunk.source, text: chunk.text, score: item.score, coverage: terms.length ? seen / terms.length : 0 });
+    if (picked.length === CONFIG.top_k) break;
+  }
+  return picked;
+}
+
+function extractiveAnswer(hits) {
+  if (!hits.length) return NOT_FOUND;
+  const lines = hits[0].text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const body = lines.filter((l) => l !== l.toUpperCase());
+  return (body.length ? body : lines).slice(0, 3).join(" ");
+}
+
+/* ---------------- 4. Gemini ---------------- */
+
+function buildPrompt(question, hits) {
+  const passages = hits.map((h, i) => "[" + (i + 1) + "] from " + h.title + " (" + h.source + "):\n" + h.text).join("\n\n");
+  return "Context passages:\n\n" + passages + "\n\nQuestion: " + question + "\n\nAnswer the question using only the passages above.";
+}
+
+async function askGemini(question, hits, key) {
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + CONFIG.model + ":generateContent";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: buildPrompt(question, hits) }] }]
+    })
+  });
+
+  let data = null;
+  try { data = await response.json(); } catch (e) { data = null; }
+
+  if (!response.ok) {
+    const message = data && data.error && data.error.message ? data.error.message : "HTTP " + response.status;
+    throw new Error(message);
+  }
+  const parts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+  const text = parts.map((p) => p.text || "").join("").trim();
+  if (!text) throw new Error("Gemini returned an empty answer.");
+  return text;
+}
+
+/* ---------------- 5. the page ---------------- */
+
+const chat = document.getElementById("chat");
+const composer = document.getElementById("composer");
+const input = document.getElementById("question");
+const sendButton = document.getElementById("send");
+const suggestions = document.getElementById("suggestions");
+const statusText = document.getElementById("status-text");
+const mascot = document.getElementById("mascot");
+const settings = document.getElementById("settings");
+const keyInput = document.getElementById("key-input");
+const keyStatus = document.getElementById("key-status");
+
+let busy = false;
+
+function getKey() {
+  try { return localStorage.getItem(CONFIG.storage_key) || ""; } catch (e) { return ""; }
+}
+
+function saveKey(value) {
+  try {
+    if (value) localStorage.setItem(CONFIG.storage_key, value);
+    else localStorage.removeItem(CONFIG.storage_key);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function refreshStatus() {
+  const key = getKey();
+  statusText.textContent = key ? "Gemini ready" : "passage mode";
+  if (keyStatus) {
+    keyStatus.textContent = key
+      ? "A key is saved in this browser. Answers come from Gemini, grounded in the passages."
+      : "No key saved. Answers show the retrieved passage instead of a written reply.";
+  }
+  if (keyInput && key) keyInput.placeholder = "key saved - paste a new one to replace it";
+}
+
+function addRow(role, text) {
+  const row = document.createElement("div");
+  row.className = "row " + role;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  row.appendChild(bubble);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+  return bubble;
+}
+
+function addThinking() {
+  const row = document.createElement("div");
+  row.className = "row assistant";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  const shot = document.createElement("span");
+  shot.className = "web-shot";
+  const line = document.createElement("span");
+  line.className = "line";
+  const tip = document.createElement("span");
+  tip.className = "tip";
+  tip.innerHTML = '<svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true"><use href="#spider-glyph" /></svg>';
+  shot.append(line, tip);
+  bubble.appendChild(shot);
+  row.appendChild(bubble);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+  return row;
+}
+
+function renderSources(bubble, sources) {
+  if (!sources.length) return;
+  const details = document.createElement("details");
+  details.className = "sources";
+  details.addEventListener("toggle", () => {
+    if (!details.open) return;
+    const offset = details.offsetTop - chat.offsetTop - 6;
+    chat.scrollTop = Math.max(0, offset);
+  });
+
+  const summary = document.createElement("summary");
+  summary.textContent = sources.length === 1
+    ? "Source: " + sources[0].title
+    : "Source: " + sources[0].title + " and " + (sources.length - 1) + " more passage" + (sources.length > 2 ? "s" : "");
+  details.appendChild(summary);
+
+  for (const source of sources) {
+    const box = document.createElement("div");
+    box.className = "source";
+    const head = document.createElement("div");
+    head.className = "source-head";
+    const title = document.createElement("span");
+    title.className = "source-title";
+    title.textContent = source.title + " (" + source.source + ")";
+    const score = document.createElement("span");
+    score.textContent = "match " + source.score.toFixed(2);
+    head.append(title, score);
+    const text = document.createElement("p");
+    text.className = "source-text";
+    text.textContent = source.text;
+    box.append(head, text);
+    details.appendChild(box);
+  }
+  bubble.appendChild(details);
+}
+
+async function ask() {
+  const question = input.value.trim();
+  if (busy || question.length < 2) return;
+
+  busy = true;
+  sendButton.disabled = true;
+  input.value = "";
+  autoResize();
+
+  addRow("user", question);
+  const thinking = addThinking();
+  if (mascot) mascot.classList.add("is-thinking");
+
+  const started = Date.now();
+  try {
+    const hits = search(index, question);
+    const key = getKey();
+    let answer = "";
+    let mode = "no_match";
+    let warning = "";
+
+    const coverage = hits.reduce((best, h) => Math.max(best, h.coverage || 0), 0);
+    if (!hits.length || hits[0].score < CONFIG.min_score || coverage < CONFIG.min_coverage) {
+      answer = NOT_FOUND;
+    } else if (key) {
+      try {
+        answer = await askGemini(question, hits, key);
+        mode = "gemini";
+      } catch (error) {
+        answer = extractiveAnswer(hits);
+        mode = "extractive";
+        warning = "Gemini could not answer: " + error.message + " Showing the closest passage instead.";
+      }
+    } else {
+      answer = extractiveAnswer(hits);
+      mode = "extractive";
+      warning = "No Gemini API key is saved, so this is the closest passage from the documents rather than a written answer.";
+    }
+
+    thinking.remove();
+    const bubble = addRow("assistant", answer);
+    if (mode === "no_match") bubble.classList.add("not-found");
+
+    if (warning) {
+      const notice = document.createElement("div");
+      notice.className = "notice";
+      notice.textContent = warning;
+      bubble.appendChild(notice);
+    }
+
+    if (mode !== "no_match") {
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = hits.length + " passages searched · " + (Date.now() - started) + " ms";
+      bubble.appendChild(meta);
+      renderSources(bubble, hits);
+    }
+    chat.scrollTop = chat.scrollHeight;
+  } catch (error) {
+    thinking.remove();
+    addRow("assistant", "Something went wrong: " + error.message);
+  } finally {
+    if (mascot) mascot.classList.remove("is-thinking");
+    busy = false;
+    sendButton.disabled = false;
+    input.focus();
+  }
+}
+
+function autoResize() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 130) + "px";
+}
+
+function boot() {
+  document.title = CONFIG.product_name;
+  document.getElementById("headline-1").textContent = CONFIG.headline_top;
+  document.getElementById("headline-2").textContent = CONFIG.headline_bottom;
+  document.getElementById("tagline").textContent = CONFIG.tagline;
+  document.getElementById("owner-name").textContent = CONFIG.owner_name;
+  document.getElementById("owner-role").textContent = CONFIG.owner_role;
+  const footerEl = document.getElementById("footer-note");
+  if (footerEl) footerEl.textContent = CONFIG.footer_note;
+
+  const chips = document.getElementById("doc-chips");
+  chips.replaceChildren(...Object.keys(DOCUMENTS).map((title) => {
+    const li = document.createElement("li");
+    li.textContent = title;
+    return li;
+  }));
+
+  suggestions.replaceChildren(...CONFIG.suggested_questions.map((question) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = question;
+    button.addEventListener("click", () => { input.value = question; ask(); });
+    return button;
+  }));
+
+  document.getElementById("settings-toggle").addEventListener("click", () => {
+    settings.hidden = !settings.hidden;
+    if (!settings.hidden) keyInput.focus();
+  });
+
+  document.getElementById("key-save").addEventListener("click", () => {
+    const value = keyInput.value.trim();
+    if (!value) { keyStatus.textContent = "Paste a key first."; return; }
+    const ok = saveKey(value);
+    keyInput.value = "";
+    keyStatus.textContent = ok
+      ? "Key saved in this browser. Ask a question to try it."
+      : "This browser will not let a local file save data. The key works for this page only.";
+    refreshStatus();
+  });
+
+  document.getElementById("key-remove").addEventListener("click", () => {
+    saveKey("");
+    keyInput.value = "";
+    refreshStatus();
+    keyStatus.textContent = "Key removed. Answers will show the retrieved passage.";
+  });
+
+  if (mascot) {
+    mascot.addEventListener("click", () => {
+      mascot.classList.remove("is-poked");
+      void mascot.offsetWidth;
+      mascot.classList.add("is-poked");
+      setTimeout(() => mascot.classList.remove("is-poked"), 750);
+    });
+  }
+
+  composer.addEventListener("submit", (event) => { event.preventDefault(); ask(); });
+  input.addEventListener("input", autoResize);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); ask(); }
+  });
+
+  refreshStatus();
+}
+
+
+/* pointer tilt: the hero layers lean a few degrees towards the pointer */
+(function tilt() {
+  const stage = document.getElementById("stage");
+  const hero = document.querySelector(".hero");
+  const mesh = document.querySelector(".webwrap");
+  const mascotBox = document.querySelector(".hero-mascot");
+  if (!stage || !hero) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (reduced.matches) return;
+
+  let raf = 0;
+  let tx = 0, ty = 0;
+
+  function apply() {
+    raf = 0;
+    hero.style.transform = "rotateX(" + (-ty * 3.2).toFixed(2) + "deg) rotateY(" + (tx * 4.2).toFixed(2) + "deg)";
+    if (mesh) mesh.style.transform = "translateX(-50%) perspective(900px) rotateX(12deg) translate(" + (tx * 22).toFixed(1) + "px," + (ty * 12).toFixed(1) + "px)";
+    if (mascotBox) mascotBox.style.transform = "translate(" + (tx * 16).toFixed(1) + "px," + (ty * 10).toFixed(1) + "px) translateZ(-20px)";
+  }
+
+  stage.addEventListener("pointermove", (event) => {
+    const rect = stage.getBoundingClientRect();
+    tx = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+    ty = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+
+  stage.addEventListener("pointerleave", () => {
+    tx = 0; ty = 0;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+})();
+
+/* hero gives way to the conversation once the first question is asked */
+(function conversing() {
+  const stage = document.getElementById("stage");
+  const composer = document.getElementById("composer");
+  const suggestions = document.getElementById("suggestions");
+  const input = document.getElementById("question");
+  const chat = document.getElementById("chat");
+  if (!stage) return;
+  const mark = () => stage.classList.add("conversing");
+  if (composer) composer.addEventListener("submit", mark, true);
+  if (suggestions) suggestions.addEventListener("click", mark, true);
+  if (input) input.addEventListener("keydown", (event) => { if (event.key === "Enter") mark(); }, true);
+  if (chat && window.MutationObserver) {
+    new MutationObserver(() => { if (chat.querySelector(".row.user")) mark(); })
+      .observe(chat, { childList: true });
+  }
+})();
+
+const index = buildIndex(DOCUMENTS);
+boot();
+
+
+
+/* ---------------- 6. study modes: summarise, quiz, deadlines ---------------- */
+
+const QUIZ_BANK = {
+  "Prospectus": [
+    { q: "In which year was the college established?", options: ["2001", "1998", "2005", "2011"], answer: 0 },
+    { q: "How large is the campus?", options: ["42 acres", "24 acres", "68 acres", "90 acres"], answer: 0 },
+    { q: "How many volumes does the central library hold?", options: ["41,000", "14,000", "4,100", "190,000"], answer: 0 },
+    { q: "How many offers were recorded in the 2025-26 placement season?", options: ["214", "480", "90", "148"], answer: 0 },
+    { q: "What was the highest package in the 2025-26 season?", options: ["18 lakh per year", "4.6 lakh per year", "12 lakh per year", "25 lakh per year"], answer: 0 },
+    { q: "How many student clubs does the campus have?", options: ["22", "12", "18", "32"], answer: 0 },
+    { q: "How many rooms does the women's hostel have?", options: ["180", "300", "120", "480"], answer: 0 },
+    { q: "Which festival is held in February?", options: ["YUKTHI", "KALAI", "TNEA", "AICTE"], answer: 0 }
+  ],
+  "Courses": [
+    { q: "How many seats does Computer Science and Engineering have?", options: ["180", "120", "60", "90"], answer: 0 },
+    { q: "How many seats does Artificial Intelligence and Data Science have?", options: ["120", "180", "60", "90"], answer: 0 },
+    { q: "What is the minimum Class 12 aggregate for B.Tech in the general category?", options: ["45 percent", "40 percent", "50 percent", "60 percent"], answer: 0 },
+    { q: "How many full-time faculty members does the institute have?", options: ["148", "46", "18", "240"], answer: 0 },
+    { q: "What is the student to faculty ratio?", options: ["18 to 1", "12 to 1", "24 to 1", "46 to 1"], answer: 0 },
+    { q: "How many workstations are in the AI and DS GPU laboratory?", options: ["12", "24", "4", "240"], answer: 0 },
+    { q: "How many seats does M.Tech Computer Science have?", options: ["18", "60", "12", "24"], answer: 0 },
+    { q: "When are the end semester examinations held?", options: ["November and April", "July and December", "May and June", "March and September"], answer: 0 }
+  ],
+  "Fees": [
+    { q: "What is the yearly tuition fee for Artificial Intelligence and Data Science?", options: ["90,000", "85,000", "80,000", "95,000"], answer: 0 },
+    { q: "What is the yearly tuition fee for Computer Science and Engineering?", options: ["85,000", "90,000", "75,000", "70,000"], answer: 0 },
+    { q: "What is the one-time admission fee?", options: ["10,000", "5,000", "2,500", "6,000"], answer: 0 },
+    { q: "What is the hostel fee per year?", options: ["72,000", "60,000", "18,000", "95,000"], answer: 0 },
+    { q: "What is the examination fee per semester?", options: ["2,500", "500", "6,000", "10,000"], answer: 0 },
+    { q: "How large is the merit scholarship waiver on tuition?", options: ["25 percent", "15 percent", "50 percent", "10 percent"], answer: 0 },
+    { q: "How large is the first graduate concession?", options: ["15 percent", "25 percent", "10 percent", "20 percent"], answer: 0 },
+    { q: "What is the late payment fine?", options: ["500 rupees", "2,500 rupees", "1,000 rupees", "100 rupees"], answer: 0 }
+  ],
+  "Admissions": [
+    { q: "When do online applications open for 2027-28?", options: ["1 March 2027", "30 June 2027", "12 July 2027", "22 July 2027"], answer: 0 },
+    { q: "What is the last date to submit the online application?", options: ["30 June 2027", "1 March 2027", "20 July 2027", "5 July 2027"], answer: 0 },
+    { q: "How much is the application fee?", options: ["500 rupees", "1,000 rupees", "2,500 rupees", "10,000 rupees"], answer: 0 },
+    { q: "What is the institute's TNEA code?", options: ["1234", "4321", "2027", "0422"], answer: 0 },
+    { q: "What is the reporting window for the 2027-28 batch?", options: ["12 July to 20 July 2027", "1 March to 30 June 2027", "5 July to 10 July 2027", "22 July to 31 July 2027"], answer: 0 },
+    { q: "When do classes begin?", options: ["22 July 2027", "12 July 2027", "1 August 2027", "20 July 2027"], answer: 0 },
+    { q: "Lateral entry seats are what share of the sanctioned intake?", options: ["10 percent", "15 percent", "20 percent", "25 percent"], answer: 0 },
+    { q: "Which certificate is needed for candidates from outside Tamil Nadu?", options: ["Migration certificate", "Transfer certificate", "Aadhaar card", "Community certificate"], answer: 0 }
+  ]
+};
+
+/* dates that are written in the Admissions document, seeded as samples */
+const DEADLINE_SEED = [
+  { title: "Online application opens", date: "2027-03-01" },
+  { title: "Last date for online application", date: "2027-06-30" },
+  { title: "Management quota interviews", date: "2027-07-05" },
+  { title: "Reporting and document verification", date: "2027-07-12" },
+  { title: "Classes begin", date: "2027-07-22" }
+];
+
+(function modes() {
+  const stage = document.getElementById("stage");
+  const panel = document.getElementById("panel");
+  const tabbar = document.getElementById("modes");
+  if (!stage || !panel || !tabbar) return;
+
+  const titles = Object.keys(DOCUMENTS);
+  const DL_KEY = "campus-assistant.deadlines";
+  let mode = "ask";
+  let pick = "all";
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function shuffle(list) {
+    const out = list.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+  }
+
+  function docText(which) {
+    if (which === "all") return titles.map((t) => DOCUMENTS[t]).join("\n\n");
+    return DOCUMENTS[which] || "";
+  }
+
+  async function gemini(prompt, key, wantJson) {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + CONFIG.model + ":generateContent";
+    const body = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+    if (wantJson) body.generationConfig = { responseMimeType: "application/json", temperature: 0.3 };
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify(body)
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) { data = null; }
+    if (!response.ok) {
+      const message = data && data.error && data.error.message ? data.error.message : "HTTP " + response.status;
+      throw new Error(message);
+    }
+    const parts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].parts) || [];
+    const text = parts.map((p) => p.text || "").join("").trim();
+    if (!text) throw new Error("Gemini returned an empty answer.");
+    return text;
+  }
+
+  /* ---------------- picker ---------------- */
+
+  function picker(onRun, label) {
+    const bar = el("div", "pbar");
+    const select = el("select", "psel");
+    select.setAttribute("aria-label", "Which document");
+    [["all", "All four documents"]].concat(titles.map((t) => [t, t])).forEach(([value, text]) => {
+      const option = el("option", null, text);
+      option.value = value;
+      if (value === pick) option.selected = true;
+      select.appendChild(option);
+    });
+    select.addEventListener("change", () => { pick = select.value; });
+    const run = el("button", "pact", label);
+    run.type = "button";
+    run.addEventListener("click", () => onRun(run));
+    bar.append(select, run);
+    return bar;
+  }
+
+  /* ---------------- summarise ---------------- */
+
+  function outline(text, limit) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < lines.length && out.length < limit; i++) {
+      const line = lines[i];
+      const isHeading = line.length >= 3 && line.length <= 72
+        && line === line.toUpperCase()
+        && /^[A-Z0-9 .,:&()\/'-]+$/.test(line)
+        && /[A-Z]{3}/.test(line);
+      if (!isHeading) continue;
+      let next = "";
+      for (let k = i + 1; k < lines.length; k++) {
+        if (lines[k] !== lines[k].toUpperCase()) { next = lines[k]; break; }
+      }
+      if (!next) continue;
+      const sentence = (next.match(/^.*?[.!?](\s|$)/) || [next])[0].trim();
+      out.push({
+        head: line.replace(/\s+/g, " ").replace(/^STEP \d+:\s*/i, ""),
+        text: sentence.length > 200 ? sentence.slice(0, 197) + "..." : sentence
+      });
+    }
+    return out;
+  }
+
+  function extractiveBullets() {
+    const sources = pick === "all" ? titles : [pick];
+    const per = pick === "all" ? 2 : 6;
+    const bullets = [];
+    for (const title of sources) {
+      for (const item of outline(DOCUMENTS[title], per)) {
+        bullets.push({ head: pick === "all" ? title + " / " + item.head : item.head, text: item.text });
+      }
+    }
+    if (!bullets.length) {
+      for (const title of sources) {
+        const line = DOCUMENTS[title].split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 60 && l !== l.toUpperCase());
+        if (line) bullets.push({ head: title, text: line.slice(0, 200) });
+      }
+    }
+    return bullets;
+  }
+
+  function bulletsView(bullets) {
+    const list = el("ul", "sumlist");
+    bullets.forEach((b) => {
+      const li = el("li");
+      if (typeof b === "string") li.textContent = b;
+      else { li.appendChild(el("b", null, b.head)); li.appendChild(document.createTextNode(b.text)); }
+      list.appendChild(li);
+    });
+    return list;
+  }
+
+  function summaryPrompt() {
+    const text = docText(pick).slice(0, 7000);
+    const what = pick === "all" ? "these college documents" : "this college document";
+    return "Here is " + what + ":\n\n" + text + "\n\nWrite a short study summary of " + what
+      + " for a student. 5 bullets at most, each one sentence, only facts that appear in the text. Plain text, one bullet per line, no markdown, no numbering.";
+  }
+
+  async function runSummarise(button, out) {
+    button.disabled = true;
+    out.replaceChildren(el("p", "note-line", "Reading the document..."));
+    const key = getKey();
+    let bullets = null;
+    let note = "";
+    if (key) {
+      try {
+        const text = await gemini(summaryPrompt(), key, false);
+        const lines = text.split(/\r?\n/)
+          .map((l) => l.replace(/^[\s\u2022\u00b7\-*\u2013]+/, "").replace(/^\d+[.)]\s*/, "").trim())
+          .filter((l) => l.length > 12);
+        if (lines.length) { bullets = lines.slice(0, 6); note = "Written by Gemini from the document."; }
+      } catch (error) {
+        note = "Gemini could not write the summary (" + error.message + "), so these bullets are lifted from the document.";
+      }
+    }
+    if (!bullets) {
+      bullets = extractiveBullets();
+      if (!note) note = "No Gemini key saved, so these bullets are lifted from the document itself.";
+    }
+    out.replaceChildren(bulletsView(bullets), el("p", "note-line", note));
+    const scroller = out.closest(".pbody");
+    if (scroller) scroller.scrollTop = 0;
+    button.disabled = false;
+  }
+
+  /* ---------------- quiz ---------------- */
+
+  function fromBank() {
+    const pool = pick === "all"
+      ? titles.reduce((all, t) => all.concat(QUIZ_BANK[t] || []), [])
+      : (QUIZ_BANK[pick] || []);
+    return shuffle(pool).slice(0, 5).map((item) => {
+      const correct = item.options[item.answer];
+      const options = shuffle(item.options);
+      return { q: item.q, options: options, answer: options.indexOf(correct) };
+    });
+  }
+
+  function validateQuiz(raw) {
+    let data = raw;
+    if (typeof raw === "string") {
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      if (start < 0 || end <= start) return null;
+      try { data = JSON.parse(raw.slice(start, end + 1)); } catch (e) { return null; }
+    }
+    if (!data || !Array.isArray(data.questions)) return null;
+    const items = [];
+    for (const entry of data.questions) {
+      if (!entry || typeof entry.question !== "string" || !Array.isArray(entry.options)) continue;
+      if (entry.options.length !== 4) continue;
+      if (!entry.options.every((o) => typeof o === "string" && o.trim().length)) continue;
+      let answer = entry.answer;
+      if (typeof answer === "string") {
+        const letter = "ABCD".indexOf(answer.trim().toUpperCase());
+        if (letter >= 0) answer = letter;
+        else answer = entry.options.findIndex((o) => o.trim().toLowerCase() === String(entry.answer).trim().toLowerCase());
+      }
+      if (typeof answer !== "number" || !isFinite(answer) || answer < 0 || answer > 3) continue;
+      items.push({
+        q: entry.question.trim(),
+        options: entry.options.map((o) => String(o).trim()),
+        answer: Math.round(answer)
+      });
+    }
+    return items.length >= 3 ? items.slice(0, 5) : null;
+  }
+
+  function quizPrompt() {
+    const text = docText(pick).slice(0, 7000);
+    const what = pick === "all" ? "these college documents" : "this college document";
+    return "Here is " + what + ":\n\n" + text + "\n\nWrite 5 multiple choice questions that can be answered only from this text."
+      + " Each question needs exactly 4 short options and one correct option."
+      + ' Reply with JSON only, in this shape: {"questions":[{"question":"...","options":["a","b","c","d"],"answer":0}]}'
+      + " where answer is the index of the correct option. Plain text inside the strings, no markdown.";
+  }
+
+  function quizView(items, note) {
+    const wrap = el("div", "quiz");
+    const state = { picks: items.map(() => -1), revealed: false };
+    const cards = items.map((item, index) => {
+      const card = el("div", "qcard");
+      card.appendChild(el("p", "qtext", (index + 1) + ". " + item.q));
+      const opts = el("div", "opts");
+      const buttons = item.options.map((text, k) => {
+        const button = el("button", "opt");
+        button.type = "button";
+        button.appendChild(el("i", null, "ABCD".charAt(k)));
+        button.appendChild(el("span", null, text));
+        button.addEventListener("click", () => {
+          if (state.revealed) return;
+          state.picks[index] = k;
+          paint();
+        });
+        opts.appendChild(button);
+        return button;
+      });
+      card.appendChild(opts);
+      wrap.appendChild(card);
+      return { buttons: buttons, item: item };
+    });
+
+    const foot = el("div", "quiz-foot");
+    const reveal = el("button", "ghostbtn", "Show answers");
+    reveal.type = "button";
+    const score = el("span", "score", "");
+    foot.append(reveal, score);
+    wrap.appendChild(foot);
+
+    function paint() {
+      cards.forEach((card, index) => {
+        card.buttons.forEach((button, k) => {
+          const isAnswer = k === card.item.answer;
+          button.classList.toggle("ok", isAnswer && (state.revealed || state.picks[index] === k));
+          button.classList.toggle("bad", !state.revealed && state.picks[index] === k && !isAnswer);
+        });
+      });
+      const right = cards.reduce((n, card, index) => n + (state.picks[index] === card.item.answer ? 1 : 0), 0);
+      const answered = state.picks.filter((p) => p >= 0).length;
+      score.textContent = state.revealed
+        ? right + " of " + cards.length + " correct"
+        : answered + " of " + cards.length + " answered";
+    }
+
+    reveal.addEventListener("click", () => {
+      state.revealed = !state.revealed;
+      reveal.textContent = state.revealed ? "Hide answers" : "Show answers";
+      paint();
+    });
+
+    paint();
+    if (note) wrap.appendChild(el("p", "note-line", note));
+    return wrap;
+  }
+
+  async function runQuiz(button, out) {
+    button.disabled = true;
+    out.replaceChildren(el("p", "note-line", "Making the quiz..."));
+    const key = getKey();
+    let items = null;
+    let note = "";
+    if (key) {
+      try {
+        const raw = await gemini(quizPrompt(), key, true);
+        items = validateQuiz(raw);
+        if (!items) note = "Gemini sent the quiz in a shape I could not check, so these questions are built from the document text.";
+      } catch (error) {
+        note = "Gemini could not make the quiz (" + error.message + "), so these questions are built from the document text.";
+      }
+    }
+    if (!items) {
+      items = fromBank();
+      if (!note) note = "No Gemini key saved, so these questions are built from the document text.";
+    }
+    out.replaceChildren(quizView(items, note));
+    const scroller = out.closest(".pbody");
+    if (scroller) scroller.scrollTop = 0;
+    button.disabled = false;
+  }
+
+  /* ---------------- deadlines ---------------- */
+
+  function loadDeadlines() {
+    try {
+      const raw = localStorage.getItem(DL_KEY);
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) return list;
+      }
+    } catch (e) {}
+    const seed = DEADLINE_SEED.map((item, i) => ({ id: "seed" + i, title: item.title, date: item.date, sample: true }));
+    saveDeadlines(seed);
+    return seed;
+  }
+
+  function saveDeadlines(list) {
+    try { localStorage.setItem(DL_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function daysUntil(iso) {
+    const parts = String(iso).split("-").map(Number);
+    if (parts.length !== 3 || parts.some((n) => !isFinite(n))) return 0;
+    const target = new Date(parts[0], parts[1] - 1, parts[2]);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((target.getTime() - today.getTime()) / 86400000);
+  }
+
+  function prettyDate(iso) {
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const parts = String(iso).split("-").map(Number);
+    if (parts.length !== 3) return iso;
+    return parts[2] + " " + months[parts[1] - 1] + " " + parts[0];
+  }
+
+  function daysLabel(days) {
+    if (days === 0) return "today";
+    if (days === 1) return "tomorrow";
+    if (days === -1) return "yesterday";
+    if (days > 1) return "in " + days + " days";
+    return Math.abs(days) + " days ago";
+  }
+
+  function deadlineRow(item, redraw) {
+    const days = daysUntil(item.date);
+    const li = el("li", "dl-row");
+    if (days < 0) li.classList.add("past");
+    else if (days <= 14) li.classList.add("soon");
+    const main = el("div", "dl-main");
+    const title = el("span", "dl-title", item.title);
+    if (item.sample) title.appendChild(el("span", "dl-sample", "sample"));
+    main.append(title, el("span", "dl-date", prettyDate(item.date)));
+    const remove = el("button", "dl-del", "\u00d7");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Delete " + item.title);
+    remove.addEventListener("click", () => {
+      saveDeadlines(loadDeadlines().filter((row) => row.id !== item.id));
+      redraw();
+    });
+    li.append(main, el("span", "dl-days", daysLabel(days)), remove);
+    return li;
+  }
+
+  function deadlinesView(head, body) {
+    const form = el("form", "dl-form");
+    const title = el("input");
+    title.type = "text";
+    title.maxLength = 60;
+    title.placeholder = "Add a deadline, e.g. semester fee";
+    title.setAttribute("aria-label", "Deadline name");
+    const date = el("input");
+    date.type = "date";
+    date.setAttribute("aria-label", "Deadline date");
+    const add = el("button", null, "Add");
+    add.type = "submit";
+    form.append(title, date, add);
+    const error = el("p", "dl-error", "");
+    const list = el("ul", "dl-list");
+    head.append(form, error);
+    body.append(list);
+
+    function draw() {
+      const items = loadDeadlines().slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      list.replaceChildren(...items.map((item) => deadlineRow(item, draw)));
+      if (!items.length) list.appendChild(el("li", "note-line", "No deadlines yet. Add one above."));
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = title.value.trim();
+      if (name.length < 2) { error.textContent = "Give the deadline a name first."; return; }
+      if (!date.value) { error.textContent = "Pick a date."; return; }
+      error.textContent = "";
+      const items = loadDeadlines();
+      items.push({ id: "d" + Date.now() + Math.random().toString(16).slice(2, 6), title: name, date: date.value, sample: false });
+      saveDeadlines(items);
+      title.value = "";
+      date.value = "";
+      draw();
+    });
+
+    draw();
+  }
+
+  /* ---------------- mode switching ---------------- */
+
+  function setMode(next) {
+    mode = next;
+    stage.dataset.mode = next;
+    Array.prototype.forEach.call(tabbar.children, (button) => {
+      button.classList.toggle("on", button.dataset.mode === next);
+    });
+    if (next !== "ask") stage.classList.add("conversing");
+    panel.replaceChildren();
+    const head = el("div", "phead");
+    const body = el("div", "pbody");
+    panel.append(head, body);
+    if (next === "summarise") {
+      head.appendChild(picker((button) => runSummarise(button, body), "Summarise"));
+    } else if (next === "quiz") {
+      head.appendChild(picker((button) => runQuiz(button, body), "Make quiz"));
+    } else if (next === "deadlines") {
+      deadlinesView(head, body);
+    }
+  }
+
+  Array.prototype.forEach.call(tabbar.children, (button) => {
+    button.addEventListener("click", () => setMode(button.dataset.mode));
+  });
+
+  setMode("ask");
+})();
+
+</script>
+</body>
+</html>
