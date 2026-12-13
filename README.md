@@ -31,12 +31,15 @@ Without a key the page still works: it shows the closest passage from the docume
 ## Screenshots
 
 Desktop:
+<img width="2560" height="1800" alt="desktop-941ea7c9" src="https://github.com/user-attachments/assets/e81f648a-00ba-47b5-b1f1-65963b5810c0" />
 
-![Desktop view](desktop.png)
+
+
 
 Phone:
+<img width="780" height="1688" alt="mobile-d23755b6" src="https://github.com/user-attachments/assets/fb598d7c-9639-4e9a-95ed-ac443dab7fb7" />
 
-![Phone view](mobile.png)
+
 
 ## Note
 
